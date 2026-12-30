@@ -22,7 +22,7 @@ button{cursor:pointer}button:disabled{opacity:.45}
 .row .t{flex:1;cursor:pointer;min-width:0;overflow-wrap:anywhere}
 small{color:var(--mut)}.w{color:var(--warn);font-weight:600}
 .chip[aria-pressed=true]{background:var(--acc);color:var(--on)}
-.sec{border-bottom:1px solid var(--line)}.sec>summary{cursor:pointer;padding:.7rem 0;font:700 1.35rem var(--font,system-ui,sans-serif)}
+.sec{border-bottom:1px solid var(--line)}.sec .sec{margin-left:1rem}.sec>summary{cursor:pointer;padding:.7rem 0;font:700 1.35rem var(--font,system-ui,sans-serif)}
 dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(30rem,94vw)}
 label{display:block;margin:.5rem 0}label input,label select{width:100%}
 </style></head><body><main>
@@ -61,7 +61,7 @@ const items=Object.entries(data.items).filter(([,i])=>(!q||[i.name,i.cat,i.note,
 const row=([id,i])=>`<div class="row"><div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc([i.cat,i.note].filter(Boolean).join(', '))}</small>${i.lent?` <small class="w">verliehen an ${esc(i.lent)}</small>`:''}${due(i)?` <small class="w">Datum: ${esc(i.date)}</small>`:''}</div><button data-step="-1" data-id="${esc(id)}" aria-label="Weniger">−</button><b class="${low(i)?'w':''}">${esc(i.qty)}</b><button data-step="1" data-id="${esc(id)}" aria-label="Mehr">+</button></div>`;
 const every=Object.entries(data.items),today=new Date().toLocaleDateString('sv');
 const next=every.filter(e=>e[1].date).sort((a,b)=>a[1].date.localeCompare(b[1].date)).slice(0,8);
-let d='<h2>Läuft als Nächstes ab</h2>'+(next.map(([id,i])=>{const n=Math.round((Date.parse(i.date)-Date.parse(today))/864e5);return`<div class="row"><div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc(place(i.spot))}</small></div><span class="${n<30?'w':''}">${esc(i.date.split('-').reverse().join('.'))}<br><small>${n<0?'abgelaufen':n===0?'heute':n===1?'morgen':'in '+n+' Tagen'}</small></span></div>`}).join('')||'<p>Noch keine Ablaufdaten erfasst.</p>');
+let d='<h2>Läuft als Nächstes ab ('+every.filter(e=>e[1].date).length+')</h2>'+(next.map(([id,i])=>{const n=Math.round((Date.parse(i.date)-Date.parse(today))/864e5);return`<div class="row"><div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc(place(i.spot))}</small></div><span class="${n<30?'w':''}">${esc(i.date.split('-').reverse().join('.'))}<br><small>${n<0?'abgelaufen':n===0?'heute':n===1?'morgen':'in '+n+' Tagen'}</small></span></div>`}).join('')||'<p>Noch keine Ablaufdaten erfasst.</p>');
 const chip=(t,v,l,n)=>`<button class="chip" data-sel="${t}" data-v="${esc(v)}" aria-pressed="${sel?.t===t&&sel.v===v}">${esc(l)} (${n})</button>`;
 const inSel=(i,t,v)=>t==='spot'?(data.spots[i.spot]?i.spot:'')===v:(i.cat||'')===v;
 const count=(t,v)=>every.filter(e=>inSel(e[1],t,v)).length;
@@ -69,9 +69,11 @@ const cats=[...new Set(every.map(e=>e[1].cat||''))].sort((a,b)=>a.localeCompare(
 const group=(title,list,empty,info)=>'<h2>'+title+' ('+list.length+')</h2>'+(list.map(e=>(info?'<small>'+esc(info(e[1]))+'</small>':'')+row(e)).join('')||'<p>'+empty+'</p>');
 d+=group('Nachkaufen',every.filter(e=>low(e[1])),'Nichts nachzukaufen.',i=>'Bestand '+i.qty+', nachkaufen ab '+i.min);
 d+=group('Verliehen',every.filter(e=>e[1].lent),'Gerade ist nichts verliehen.',i=>'Gehört nach: '+place(i.spot));
-d+='<h2>Plätze</h2><div class="bar">'+(Object.keys(data.spots).sort((a,b)=>place(a).localeCompare(place(b),'de',{numeric:true})).map(k=>chip('spot',k,place(k),count('spot',k))).join('')||'<small>Noch keine Plätze angelegt.</small>')+'</div>';
-d+='<h2>Kategorien</h2><div class="bar">'+(cats.map(c=>chip('cat',c,c||'Ohne Kategorie',count('cat',c))).join('')||'<small>Noch keine Gegenstände erfasst.</small>')+'</div>';
-if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));const out=x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>';d=sel.t==='spot'?d.replace('<h2>Kategorien</h2>',()=>out+'<h2>Kategorien</h2>'):d+out}
+const rooms=Object.entries(data.rooms).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
+d+='<h2>Orte ('+rooms.length+')</h2>'+(rooms.map(([rid,r])=>{const x=every.filter(e=>data.spots[e[1].spot]?.room===rid).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));return box('o'+rid,esc(r.name)+' ('+x.length+')',x.map(e=>'<small>'+esc(data.spots[e[1].spot].name)+'</small>'+row(e)).join('')||'<p>Hier ist nichts abgelegt.</p>')}).join('')||'<p>Noch keine Orte angelegt.</p>');
+d+='<h2>Plätze ('+Object.keys(data.spots).length+')</h2><div class="bar">'+(Object.keys(data.spots).sort((a,b)=>place(a).localeCompare(place(b),'de',{numeric:true})).map(k=>chip('spot',k,place(k),count('spot',k))).join('')||'<small>Noch keine Plätze angelegt.</small>')+'</div>';
+d+='<h2>Kategorien ('+cats.filter(Boolean).length+')</h2><div class="bar">'+(cats.map(c=>chip('cat',c,c||'Ohne Kategorie',count('cat',c))).join('')||'<small>Noch keine Gegenstände erfasst.</small>')+'</div>';
+if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));const out=x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>';d=sel.t==='spot'?d.replace('<h2>Kategorien (',()=>out+'<h2>Kategorien ('):d+out}
 $('dash').innerHTML=ready?d.split('<h2>').slice(1).map(p=>{const[t,body]=p.split('</h2>');return box(t.replace(/ \(.*/,''),t,body)}).join(''):'';
 let h='';const all=!q&&!f;
 const spots=Object.entries(data.spots).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de',{numeric:true}));
