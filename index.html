@@ -8,24 +8,26 @@
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141b19;--card:#1e2825;--ink:#e6eeea;--mut:#9db0a8;--line:#3a4a44;--acc:#62c2a6;--on:#10231d;--warn:#ff9a7a;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#141b19;--card:#1e2825;--ink:#e6eeea;--mut:#9db0a8;--line:#3a4a44;--acc:#62c2a6;--on:#10231d;--warn:#ff9a7a;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 Barlow,system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.4 var(--font,system-ui,sans-serif)}
 main{max-width:52rem;margin:auto;padding:1rem}
-h1,h2{font-family:'Barlow Condensed',system-ui,sans-serif;margin:.4rem 0}
+h1,h2{font-family:var(--font,system-ui,sans-serif);margin:.4rem 0}
 h1{font-size:2.2rem}h2{font-size:1.5rem;margin-top:1.4rem}
 button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .8rem;min-height:44px}
 button{cursor:pointer}button:disabled{opacity:.45}
 .p{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
 .bar{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0;align-items:center}
 .bar input[type=search]{flex:1;min-width:12rem}
-.tape{display:inline-block;background:var(--tape);color:#2b2300;padding:.1rem .7rem;font:700 1.1rem 'Barlow Condensed',sans-serif;transform:rotate(-.6deg)}
+.tape{display:inline-block;background:var(--tape);color:#2b2300;padding:.1rem .7rem;font:700 1.1rem var(--font,system-ui,sans-serif);transform:rotate(-.6deg)}
 .row{display:flex;gap:.5rem;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:.5rem .7rem}
 .row .t{flex:1;cursor:pointer;min-width:0;overflow-wrap:anywhere}
 small{color:var(--mut)}.w{color:var(--warn);font-weight:600}
 .chip[aria-pressed=true]{background:var(--acc);color:var(--on)}
+.sec{border-bottom:1px solid var(--line)}.sec>summary{cursor:pointer;padding:.7rem 0;font:700 1.35rem var(--font,system-ui,sans-serif)}
 dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(30rem,94vw)}
 label{display:block;margin:.5rem 0}label input,label select{width:100%}
 </style></head><body><main>
 <h1>Haushaltsinventar</h1>
+<div class="bar" style="justify-content:space-between"><small id="today"></small><button id="setBtn">Einstellungen</button></div>
 <p id="status" role="status">Lade eure Daten …</p>
 <section id="dash"></section>
 <h2>Alle Gegenstände</h2>
@@ -35,6 +37,12 @@ label{display:block;margin:.5rem 0}label input,label select{width:100%}
 <h2>Sichern und exportieren</h2>
 <div class="bar"><button id="csv" class="edit" disabled>Als Excel-Tabelle (CSV)</button><button id="json" class="edit" disabled>Sicherung speichern</button><label class="bar">Sicherung einlesen <input type="file" id="imp" accept=".json" class="edit" disabled></label></div>
 <dialog id="dlg"><h2 id="dt"></h2><div id="df"></div><div class="bar"><button class="p" id="ok">Speichern</button><button id="no">Abbrechen</button><button id="del">Löschen</button></div><p class="w" id="err"></p></dialog>
+<dialog id="set"><h2>Einstellungen</h2>
+<label>Darstellung<select id="s_theme"><option value="">Wie das Gerät</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
+<label>Schriftart<select id="s_font"><option value="">Standard</option><option value="Georgia,serif">Serifen</option><option value="ui-rounded,'Arial Rounded MT Bold',sans-serif">Abgerundet</option><option value="Verdana,sans-serif">Gut lesbar</option><option value="ui-monospace,monospace">Schreibmaschine</option></select></label>
+<label>Schriftgröße<select id="s_size"><option value="87.5%">Klein</option><option value="">Normal</option><option value="118%">Groß</option><option value="137%">Sehr groß</option></select></label>
+<label>Knopffarbe<input type="color" id="s_acc"></label><label>Farbe der Platz-Schilder<input type="color" id="s_tape"></label>
+<div class="bar"><button class="p" id="s_close">Fertig</button><button id="s_reset">Zurücksetzen</button></div></dialog>
 </main><script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const data={rooms:{},spots:{},items:{}},KEY='inventar1';let ready=false;
@@ -46,7 +54,8 @@ scored.sort((a,b)=>b[0]-a[0]||b[1]-a[1]);return[...new Set([...hit,...scored.map
 const place=id=>{const s=data.spots[id];return s?((data.rooms[s.room]||{}).name||'?')+' › '+s.name:'Ohne Platz'};
 const low=i=>i.min!==''&&i.min!=null&&+i.qty<=+i.min;
 const due=i=>i.date&&new Date(i.date)-Date.now()<30*864e5;
-let sel=null;
+let sel=null;const opened=new Set;
+const box=(k,title,body,force)=>`<details class="sec" data-k="${esc(k)}"${force||opened.has(k)?' open':''}><summary>${title}</summary>${body}</details>`;
 function render(){const q=$('q').value.toLowerCase().trim(),f=$('filter').value;
 const items=Object.entries(data.items).filter(([,i])=>(!q||[i.name,i.cat,i.note,i.lent,place(i.spot)].join(' ').toLowerCase().includes(q))&&(!f||(f==='low'?low(i):f==='lent'?i.lent:due(i)))).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
 const row=([id,i])=>`<div class="row"><div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc([i.cat,i.note].filter(Boolean).join(', '))}</small>${i.lent?` <small class="w">verliehen an ${esc(i.lent)}</small>`:''}${due(i)?` <small class="w">Datum: ${esc(i.date)}</small>`:''}</div><button data-step="-1" data-id="${esc(id)}" aria-label="Weniger">−</button><b class="${low(i)?'w':''}">${esc(i.qty)}</b><button data-step="1" data-id="${esc(id)}" aria-label="Mehr">+</button></div>`;
@@ -62,14 +71,14 @@ d+=group('Nachkaufen',every.filter(e=>low(e[1])),'Nichts nachzukaufen.',i=>'Best
 d+=group('Verliehen',every.filter(e=>e[1].lent),'Gerade ist nichts verliehen.',i=>'Gehört nach: '+place(i.spot));
 d+='<h2>Plätze</h2><div class="bar">'+(Object.keys(data.spots).sort((a,b)=>place(a).localeCompare(place(b),'de',{numeric:true})).map(k=>chip('spot',k,place(k),count('spot',k))).join('')||'<small>Noch keine Plätze angelegt.</small>')+'</div>';
 d+='<h2>Kategorien</h2><div class="bar">'+(cats.map(c=>chip('cat',c,c||'Ohne Kategorie',count('cat',c))).join('')||'<small>Noch keine Gegenstände erfasst.</small>')+'</div>';
-if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));d+=x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>'}
-$('dash').innerHTML=ready?d:'';
+if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));const out=x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>';d=sel.t==='spot'?d.replace('<h2>Kategorien</h2>',()=>out+'<h2>Kategorien</h2>'):d+out}
+$('dash').innerHTML=ready?d.split('<h2>').slice(1).map(p=>{const[t,body]=p.split('</h2>');return box(t.replace(/ \(.*/,''),t,body)}).join(''):'';
 let h='';const all=!q&&!f;
 const spots=Object.entries(data.spots).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de',{numeric:true}));
 for(const[rid,r]of Object.entries(data.rooms).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'))){let part='';
 for(const[sid,s]of spots){if(s.room!==rid)continue;const x=items.filter(e=>e[1].spot===sid);if(x.length||all)part+=`<p><button class="tape" data-spot="${esc(sid)}">${esc(s.name)}</button></p>`+x.map(row).join('')}
-if(part||all)h+=`<h2><span data-room="${esc(rid)}" tabindex="0" role="button">${esc(r.name)}</span></h2>`+part}
-const loose=items.filter(e=>!data.spots[e[1].spot]);if(loose.length)h+='<h2>Ohne Platz</h2>'+loose.map(row).join('');
+if(part||all)h+=box('r'+rid,esc(r.name),part+`<p><button data-room="${esc(rid)}">Ort ändern</button></p>`,!all)}
+const loose=items.filter(e=>!data.spots[e[1].spot]);if(loose.length)h+=box('loose','Ohne Platz ('+loose.length+')',loose.map(row).join(''),!all);
 $('list').innerHTML=h||(!ready?'':all?'<p>Noch leer. Legt zuerst einen Ort an (z. B. Geräteschuppen), darin einen Platz (z. B. Regal 1), dann die Gegenstände.</p>':'<p>Nichts gefunden.</p>')}
 async function put(c,id,v){const next={...data,[c]:{...data[c]}};v?next[c][id]=v:delete next[c][id];localStorage.setItem(KEY,JSON.stringify(next));
 v?data[c][id]=v:delete data[c][id];render()}
@@ -98,10 +107,11 @@ $('dlg').showModal()}
 $('no').onclick=()=>$('dlg').close();
 for(const t of['Item','Room','Spot'])$('new'+t).onclick=()=>open(t.toLowerCase());
 $('q').oninput=$('filter').onchange=render;
-$('list').onclick=$('dash').onclick=async e=>{const c=e.target.closest('[data-sel]');if(c){const{sel:t,v}=c.dataset;sel=sel?.t===t&&sel.v===v?null:{t,v};render();return}
+$('list').onclick=$('dash').onclick=async e=>{const sm=e.target.closest('summary');if(sm){const p=sm.parentElement;p.open?opened.delete(p.dataset.k):opened.add(p.dataset.k);return}
+const c=e.target.closest('[data-sel]');if(c){const{sel:t,v}=c.dataset;sel=sel?.t===t&&sel.v===v?null:{t,v};render();return}
 const d=e.target.closest('[data-step],[data-item],[data-spot],[data-room]');if(!d)return;const s=d.dataset;
 if(s.step){const i=data.items[s.id];try{await put('items',s.id,{...i,qty:String(Math.max(0,+i.qty+ +s.step))})}catch(x){fail()}}else open(s.item?'item':s.spot?'spot':'room',s.item||s.spot||s.room)};
-$('list').onkeydown=$('dash').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName!=='BUTTON')e.target.click()};
+$('list').onkeydown=$('dash').onkeydown=e=>{if(e.key==='Enter'&&!['BUTTON','SUMMARY'].includes(e.target.tagName))e.target.click()};
 async function save(name,text){const type=name.endsWith('.csv')?'text/csv':'application/json',file=new File([text],name,{type});
 try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
 const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -113,4 +123,15 @@ function go(msg){ready=true;document.querySelectorAll('.edit').forEach(b=>b.disa
 try{Object.assign(data,JSON.parse(localStorage.getItem(KEY))||{});go('Daten liegen nur auf diesem Gerät. Bitte regelmäßig eine Sicherung speichern.')}catch(e){$('status').textContent='Speicher nicht lesbar.'}
 navigator.storage?.persist?.();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+let cfg={};try{cfg=JSON.parse(localStorage.getItem('inventarSettings'))||{}}catch(e){}
+const readable=h=>{const n=parseInt(h.slice(1),16);return(n>>16)*.299+(n>>8&255)*.587+(n&255)*.114>140?'#000':'#fff'};
+function apply(){const r=document.documentElement,st=(k,v)=>v?r.style.setProperty(k,v):r.style.removeProperty(k);
+cfg.theme?r.dataset.theme=cfg.theme:delete r.dataset.theme;st('--font',cfg.font);st('font-size',cfg.size);st('--acc',cfg.acc);st('--on',cfg.acc&&readable(cfg.acc));st('--tape',cfg.tape)}
+function fill(){for(const k of['theme','font','size'])$('s_'+k).value=cfg[k]||'';$('s_acc').value=cfg.acc||'#1f6f5c';$('s_tape').value=cfg.tape||'#f2c94c'}
+for(const k of['theme','font','size','acc','tape'])$('s_'+k).oninput=$('s_'+k).onchange=e=>{cfg[k]=e.target.value;apply();try{localStorage.setItem('inventarSettings',JSON.stringify(cfg))}catch(x){}};
+$('setBtn').onclick=()=>{fill();$('set').showModal()};$('s_close').onclick=()=>$('set').close();
+$('s_reset').onclick=()=>{cfg={};try{localStorage.removeItem('inventarSettings')}catch(x){}apply();fill()};
+const showDate=()=>{$('today').textContent=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});if(ready)render()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)showDate()});
+apply();showDate();
 </script></body></html>
