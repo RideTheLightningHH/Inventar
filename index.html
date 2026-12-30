@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Haushaltsinventar</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#1f6f5c"><meta name="apple-mobile-web-app-title" content="Inventar">
+<style>
+:root{--bg:#e9ede9;--card:#fff;--ink:#1d2b27;--mut:#5b6b65;--line:#c5cfca;--acc:#1f6f5c;--on:#fff;--tape:#f2c94c;--warn:#a63d1f;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141b19;--card:#1e2825;--ink:#e6eeea;--mut:#9db0a8;--line:#3a4a44;--acc:#62c2a6;--on:#10231d;--warn:#ff9a7a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141b19;--card:#1e2825;--ink:#e6eeea;--mut:#9db0a8;--line:#3a4a44;--acc:#62c2a6;--on:#10231d;--warn:#ff9a7a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 Barlow,system-ui,sans-serif}
+main{max-width:52rem;margin:auto;padding:1rem}
+h1,h2{font-family:'Barlow Condensed',system-ui,sans-serif;margin:.4rem 0}
+h1{font-size:2.2rem}h2{font-size:1.5rem;margin-top:1.4rem}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .8rem;min-height:44px}
+button{cursor:pointer}button:disabled{opacity:.45}
+.p{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+.bar{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0;align-items:center}
+.bar input[type=search]{flex:1;min-width:12rem}
+.tape{display:inline-block;background:var(--tape);color:#2b2300;padding:.1rem .7rem;font:700 1.1rem 'Barlow Condensed',sans-serif;transform:rotate(-.6deg)}
+.row{display:flex;gap:.5rem;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:.5rem .7rem}
+.row .t{flex:1;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+small{color:var(--mut)}.w{color:var(--warn);font-weight:600}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(30rem,94vw)}
+label{display:block;margin:.5rem 0}label input,label select{width:100%}
+</style></head><body><main>
+<h1>Haushaltsinventar</h1>
+<p id="status" role="status">Lade eure Daten …</p>
+<div class="bar"><input type="search" id="q" placeholder="Suchen: Name, Kategorie, Ort, verliehen an …" aria-label="Suchen"><select id="filter" aria-label="Filter"><option value="">Alles</option><option value="low">Nachkaufen</option><option value="lent">Verliehen</option><option value="due">Läuft bald ab</option></select></div>
+<div class="bar"><button class="p edit" id="newItem" disabled>Gegenstand erfassen</button><button class="edit" id="newRoom" disabled>Ort anlegen</button><button class="edit" id="newSpot" disabled>Platz anlegen</button></div>
+<div id="list"></div>
+<h2>Sichern und exportieren</h2>
+<div class="bar"><button id="csv" class="edit" disabled>Als Excel-Tabelle (CSV)</button><button id="json" class="edit" disabled>Sicherung speichern</button><label class="bar">Sicherung einlesen <input type="file" id="imp" accept=".json" class="edit" disabled></label></div>
+<dialog id="dlg"><h2 id="dt"></h2><div id="df"></div><div class="bar"><button class="p" id="ok">Speichern</button><button id="no">Abbrechen</button><button id="del">Löschen</button></div><p class="w" id="err"></p></dialog>
+</main><script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const data={rooms:{},spots:{},items:{}},KEY='inventar1';let ready=false;
+const CATS={'Befestigung':'schraube dübel nagel mutter unterlegscheibe haken winkel kabelbinder niet','Werkzeug':'hammer zange bohrer säge schlüssel schraubendreher schrauber schleif feile wasserwaage akku','Elektro':'kabel stecker lampe birne leuchtmittel batterie sicherung steckdose ladegerät adapter','Farbe & Chemie':'farbe lack lasur kleber silikon öl reiniger spray','Garten':'spaten schaufel rechen schere dünger erde samen schlauch mäher','Küche':'topf pfanne teller tasse glas besteck mixer form','Kleidung & Textil':'jacke schuh stiefel decke handtuch bettwäsche stoff','Deko & Saison':'weihnacht oster kugel kerze deko lichterkette','Dokumente':'vertrag zeugnis ordner urkunde rechnung','Freizeit & Sport':'ball zelt fahrrad ski spiel luftpumpe schlafsack','Technik':'computer handy kamera drucker router fernseher kopfhörer'};
+function suggest(n){n=n.toLowerCase().trim();if(n.length<3)return[];const hit=[];const words=n.split(/\s+/);
+for(const i of Object.values(data.items))if(i.cat&&words.some(w=>w.length>3&&i.name.toLowerCase().includes(w)))hit.push(i.cat);
+const scored=[];for(const[c,k]of Object.entries(CATS))for(const w of k.split(' ')){const p=n.lastIndexOf(w);if(p>=0)scored.push([p+w.length,w.length,c])}
+scored.sort((a,b)=>b[0]-a[0]||b[1]-a[1]);return[...new Set([...hit,...scored.map(s=>s[2])])].slice(0,3)}
+const place=id=>{const s=data.spots[id];return s?((data.rooms[s.room]||{}).name||'?')+' › '+s.name:'Ohne Platz'};
+const low=i=>i.min!==''&&i.min!=null&&+i.qty<=+i.min;
+const due=i=>i.date&&new Date(i.date)-Date.now()<30*864e5;
+function render(){const q=$('q').value.toLowerCase().trim(),f=$('filter').value;
+const items=Object.entries(data.items).filter(([,i])=>(!q||[i.name,i.cat,i.note,i.lent,place(i.spot)].join(' ').toLowerCase().includes(q))&&(!f||(f==='low'?low(i):f==='lent'?i.lent:due(i)))).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
+const row=([id,i])=>`<div class="row"><div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc([i.cat,i.note].filter(Boolean).join(', '))}</small>${i.lent?` <small class="w">verliehen an ${esc(i.lent)}</small>`:''}${due(i)?` <small class="w">Datum: ${esc(i.date)}</small>`:''}</div><button data-step="-1" data-id="${esc(id)}" aria-label="Weniger">−</button><b class="${low(i)?'w':''}">${esc(i.qty)}</b><button data-step="1" data-id="${esc(id)}" aria-label="Mehr">+</button></div>`;
+let h='';const all=!q&&!f;
+const spots=Object.entries(data.spots).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de',{numeric:true}));
+for(const[rid,r]of Object.entries(data.rooms).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'))){let part='';
+for(const[sid,s]of spots){if(s.room!==rid)continue;const x=items.filter(e=>e[1].spot===sid);if(x.length||all)part+=`<p><button class="tape" data-spot="${esc(sid)}">${esc(s.name)}</button></p>`+x.map(row).join('')}
+if(part||all)h+=`<h2><span data-room="${esc(rid)}" tabindex="0" role="button">${esc(r.name)}</span></h2>`+part}
+const loose=items.filter(e=>!data.spots[e[1].spot]);if(loose.length)h+='<h2>Ohne Platz</h2>'+loose.map(row).join('');
+$('list').innerHTML=h||(!ready?'':all?'<p>Noch leer. Legt zuerst einen Ort an (z. B. Geräteschuppen), darin einen Platz (z. B. Regal 1), dann die Gegenstände.</p>':'<p>Nichts gefunden.</p>')}
+async function put(c,id,v){const next={...data,[c]:{...data[c]}};v?next[c][id]=v:delete next[c][id];localStorage.setItem(KEY,JSON.stringify(next));
+v?data[c][id]=v:delete data[c][id];render()}
+const fail=()=>$('status').textContent='Speichern fehlgeschlagen. Eventuell ist der Speicher voll.';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const field=(k,l,v,t='text')=>`<label>${l}<input id="f_${k}" type="${t}" value="${esc(v)}"></label>`;
+const pick=(k,l,o,v)=>`<label>${l}<select id="f_${k}">${Object.entries(o).map(([i,n])=>`<option value="${esc(i)}"${i===v?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
+let lastSpot='';
+function open(type,id){if(!ready)return;const c=type+'s',o=id?data[c][id]:{};let h=field('name','Name',o.name||'');
+if(type==='spot'){if(!Object.keys(data.rooms).length)return open('room');h+=pick('room','Ort',Object.fromEntries(Object.entries(data.rooms).map(([i,r])=>[i,r.name])),o.room)}
+if(type==='item'){const sp={'':'Ohne Platz'};for(const i in data.spots)sp[i]=place(i);
+h+=`<div class="bar" id="sug"></div>`+field('cat','Kategorie',o.cat||'')+pick('spot','Platz',sp,id?o.spot:lastSpot)+field('qty','Anzahl',o.qty??1,'number')+field('min','Nachkaufen ab (Anzahl, optional)',o.min??'','number')+field('note','Notiz (Maße, Seriennummer, Wert)',o.note||'')+field('lent','Verliehen an',o.lent||'')+field('date','Garantie- oder Haltbarkeitsende',o.date||'','date')}
+$('dt').textContent=(id?'Ändern: ':'Neu: ')+{room:'Ort',spot:'Platz',item:'Gegenstand'}[type];$('df').innerHTML=h;$('err').textContent='';$('del').hidden=!id;$('del').textContent='Löschen';
+if(type==='item')$('f_name').oninput=()=>{$('sug').replaceChildren(...suggest($('f_name').value).map(s=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>$('f_cat').value=s;return b}))};
+$('ok').onclick=async()=>{const v={};$('df').querySelectorAll('[id^=f_]').forEach(e=>v[e.id.slice(2)]=e.value.trim());if(!v.name){$('err').textContent='Bitte einen Namen eingeben.';return}
+if(type==='item')lastSpot=v.spot;$('ok').disabled=true;try{await put(c,id||uid(),v);$('dlg').close()}catch(e){$('err').textContent='Speichern fehlgeschlagen.'}$('ok').disabled=false};
+$('del').onclick=async()=>{const used=type==='room'?Object.values(data.spots).some(s=>s.room===id):type==='spot'&&Object.values(data.items).some(i=>i.spot===id);
+if(used){$('err').textContent='Noch nicht leer. Bitte zuerst den Inhalt verschieben oder löschen.';return}
+if($('del').textContent==='Löschen'){$('del').textContent='Wirklich löschen';return}try{await put(c,id,null);$('dlg').close()}catch(e){$('err').textContent='Löschen fehlgeschlagen.'}};
+$('dlg').showModal()}
+$('no').onclick=()=>$('dlg').close();
+for(const t of['Item','Room','Spot'])$('new'+t).onclick=()=>open(t.toLowerCase());
+$('q').oninput=$('filter').onchange=render;
+$('list').onclick=async e=>{const d=e.target.closest('[data-step],[data-item],[data-spot],[data-room]');if(!d)return;const s=d.dataset;
+if(s.step){const i=data.items[s.id];try{await put('items',s.id,{...i,qty:String(Math.max(0,+i.qty+ +s.step))})}catch(x){fail()}}else open(s.item?'item':s.spot?'spot':'room',s.item||s.spot||s.room)};
+$('list').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName!=='BUTTON')e.target.click()};
+async function save(name,text){const type=name.endsWith('.csv')?'text/csv':'application/json',file=new File([text],name,{type});
+try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
+const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+$('json').onclick=()=>save('inventar-sicherung.json',JSON.stringify(data));
+$('csv').onclick=()=>{const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+save('inventar.csv','\ufeff'+[['Name','Kategorie','Ort und Platz','Anzahl','Nachkaufen ab','Notiz','Verliehen an','Datum'],...Object.values(data.items).map(i=>[i.name,i.cat,place(i.spot),i.qty,i.min,i.note,i.lent,i.date])].map(r=>r.map(cell).join(';')).join('\r\n'))};
+$('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const j=JSON.parse(await file.text());let n=0;for(const c of['rooms','spots','items'])for(const[id,v]of Object.entries(j[c]||{}))if(/^[\w-]+$/.test(id)&&typeof v.name==='string'){await put(c,id,v);n++}$('status').textContent=n+' Einträge eingelesen.'}catch(x){$('status').textContent='Die Datei konnte nicht vollständig eingelesen werden.'}e.target.value=''};
+function go(msg){ready=true;document.querySelectorAll('.edit').forEach(b=>b.disabled=false);$('status').textContent=msg;render()}
+try{Object.assign(data,JSON.parse(localStorage.getItem(KEY))||{});go('Daten liegen nur auf diesem Gerät. Bitte regelmäßig eine Sicherung speichern.')}catch(e){$('status').textContent='Speicher nicht lesbar.'}
+navigator.storage?.persist?.();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
