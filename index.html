@@ -57,6 +57,9 @@ const chip=(t,v,l,n)=>`<button class="chip" data-sel="${t}" data-v="${esc(v)}" a
 const inSel=(i,t,v)=>t==='spot'?(data.spots[i.spot]?i.spot:'')===v:(i.cat||'')===v;
 const count=(t,v)=>every.filter(e=>inSel(e[1],t,v)).length;
 const cats=[...new Set(every.map(e=>e[1].cat||''))].sort((a,b)=>a.localeCompare(b,'de'));
+const group=(title,list,empty,info)=>'<h2>'+title+' ('+list.length+')</h2>'+(list.map(e=>(info?'<small>'+esc(info(e[1]))+'</small>':'')+row(e)).join('')||'<p>'+empty+'</p>');
+d+=group('Nachkaufen',every.filter(e=>low(e[1])),'Nichts nachzukaufen.',i=>'Bestand '+i.qty+', nachkaufen ab '+i.min);
+d+=group('Verliehen',every.filter(e=>e[1].lent),'Gerade ist nichts verliehen.',i=>'Gehört nach: '+place(i.spot));
 d+='<h2>Plätze</h2><div class="bar">'+(Object.keys(data.spots).sort((a,b)=>place(a).localeCompare(place(b),'de',{numeric:true})).map(k=>chip('spot',k,place(k),count('spot',k))).join('')||'<small>Noch keine Plätze angelegt.</small>')+'</div>';
 d+='<h2>Kategorien</h2><div class="bar">'+(cats.map(c=>chip('cat',c,c||'Ohne Kategorie',count('cat',c))).join('')||'<small>Noch keine Gegenstände erfasst.</small>')+'</div>';
 if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));d+=x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>'}
@@ -78,10 +81,14 @@ let lastSpot='';
 function open(type,id){if(!ready)return;const c=type+'s',o=id?data[c][id]:{};let h=field('name','Name',o.name||'');
 if(type==='spot'){if(!Object.keys(data.rooms).length)return open('room');h+=pick('room','Ort',Object.fromEntries(Object.entries(data.rooms).map(([i,r])=>[i,r.name])),o.room)}
 if(type==='item'){const sp={'':'Ohne Platz'};for(const i in data.spots)sp[i]=place(i);
-h+=`<div class="bar" id="sug"></div>`+field('cat','Kategorie',o.cat||'')+pick('spot','Platz',sp,id?o.spot:lastSpot)+field('qty','Anzahl',o.qty??1,'number')+field('min','Nachkaufen ab (Anzahl, optional)',o.min??'','number')+field('note','Notiz (Maße, Seriennummer, Wert)',o.note||'')+field('lent','Verliehen an',o.lent||'')+field('date','Ablaufdatum (antippen für Kalender)',o.date||'','date')}
+h+=`<div class="bar" id="sug"></div>`+field('cat','Kategorie',o.cat||'')+pick('spot','Platz',sp,id?o.spot:lastSpot)+'<details><summary>Neuen Ort oder Platz anlegen</summary><label>Ort<select id="n_room"><option value="">Neuer Ort …</option>'+Object.entries(data.rooms).map(([i,r])=>`<option value="${esc(i)}">${esc(r.name)}</option>`).join('')+'</select></label><label>Name des neuen Orts<input id="n_rname"></label><label>Name des neuen Platzes<input id="n_spot"></label><button id="n_add">Platz anlegen</button></details>'+field('qty','Anzahl',o.qty??1,'number')+field('min','Nachkaufen ab (Anzahl, optional)',o.min??'','number')+field('note','Notiz (Maße, Seriennummer, Wert)',o.note||'')+field('lent','Verliehen an',o.lent||'')+field('date','Ablaufdatum (antippen für Kalender)',o.date||'','date')}
 $('dt').textContent=(id?'Ändern: ':'Neu: ')+{room:'Ort',spot:'Platz',item:'Gegenstand'}[type];$('df').innerHTML=h;$('err').textContent='';$('del').hidden=!id;$('del').textContent='Löschen';
 if(type==='item')$('f_name').oninput=()=>{$('sug').replaceChildren(...suggest($('f_name').value).map(s=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>$('f_cat').value=s;return b}))};
 if(type==='item')$('f_date').onclick=e=>{try{e.target.showPicker()}catch(x){}};
+if(type==='item'){$('n_room').onchange=()=>$('n_rname').parentElement.hidden=!!$('n_room').value;
+$('n_add').onclick=async()=>{let room=$('n_room').value;const rn=$('n_rname').value.trim(),sn=$('n_spot').value.trim();if(!sn||(!room&&!rn)){$('err').textContent='Bitte Ort und Platz benennen.';return}
+try{if(!room){const old=Object.entries(data.rooms).find(e=>e[1].name.toLowerCase()===rn.toLowerCase());room=old?old[0]:uid();if(!old)await put('rooms',room,{name:rn})}
+const sid=uid();await put('spots',sid,{name:sn,room});$('f_spot').add(new Option(place(sid),sid));$('f_spot').value=sid;$('err').textContent='';$('n_add').closest('details').open=false;$('n_spot').value=$('n_rname').value=''}catch(e){$('err').textContent='Speichern fehlgeschlagen.'}}}
 $('ok').onclick=async()=>{const v={};$('df').querySelectorAll('[id^=f_]').forEach(e=>v[e.id.slice(2)]=e.value.trim());if(!v.name){$('err').textContent='Bitte einen Namen eingeben.';return}
 if(type==='item')lastSpot=v.spot;$('ok').disabled=true;try{await put(c,id||uid(),v);$('dlg').close()}catch(e){$('err').textContent='Speichern fehlgeschlagen.'}$('ok').disabled=false};
 $('del').onclick=async()=>{const used=type==='room'?Object.values(data.spots).some(s=>s.room===id):type==='spot'&&Object.values(data.items).some(i=>i.spot===id);
