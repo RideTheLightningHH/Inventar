@@ -23,6 +23,7 @@ button{cursor:pointer}button:disabled{opacity:.45}
 small{color:var(--mut)}.w{color:var(--warn);font-weight:600}
 .chip[aria-pressed=true]{background:var(--acc);color:var(--on)}
 .sec{border-bottom:1px solid var(--line)}.sec .sec{margin-left:1rem}.sec>summary{cursor:pointer;padding:.7rem 0;font:700 1.35rem var(--font,system-ui,sans-serif)}
+.pick{border-top:3px solid var(--acc);margin:1.4rem 0 .4rem;padding-top:.6rem}
 dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(30rem,94vw)}
 label{display:block;margin:.5rem 0}label input,label select{width:100%}
 </style></head><body><main>
@@ -67,6 +68,8 @@ const box=(k,title,body,force)=>`<details class="sec" data-k="${esc(k)}"${force|
 function render(){const q=$('q').value.toLowerCase().trim(),f=$('filter').value;
 const items=Object.entries(data.items).filter(([,i])=>(!q||[i.name,i.cat,i.note,i.lent,place(i.spot)].join(' ').toLowerCase().includes(q))&&(!f||(f==='low'?low(i):f==='lent'?i.lent:due(i)))).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
 const row=([id,i])=>`<div class="row">${isPic(photos[id])?`<img src="${esc(photos[id])}" alt="" data-item="${esc(id)}" style="width:48px;height:48px;object-fit:cover;border-radius:6px">`:''}<div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc([i.cat,i.note,+i.value?eur(+i.value)+' je Stück':''].filter(Boolean).join(', '))}</small>${i.lent?` <small class="w">verliehen an ${esc(i.lent)}</small>`:''}${due(i)?` <small class="w">Datum: ${esc(i.date)}</small>`:''}</div><button data-step="-1" data-id="${esc(id)}" aria-label="Weniger">−</button><b class="${low(i)?'w':''}">${esc(i.qty)}</b><button data-step="1" data-id="${esc(id)}" aria-label="Mehr">+</button></div>`;
+const allBtns='<div class="bar"><button data-all="1">Alle ausklappen</button><button data-all="0">Alle einklappen</button></div>';
+const spotBoxes=(rid,list,pre,empty,force)=>Object.entries(data.spots).filter(e=>e[1].room===rid).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de',{numeric:true})).map(([sid,sp])=>{const x=list.filter(e=>e[1].spot===sid);return x.length||empty?box(pre+sid,`<span class="tape">${esc(sp.name)}</span> (${x.length})`,(x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>')+`<p><button data-spot="${esc(sid)}">Platz ändern</button></p>`,force):''}).join('');
 const every=Object.entries(data.items),today=new Date().toLocaleDateString('sv');
 const next=every.filter(e=>e[1].date).sort((a,b)=>a[1].date.localeCompare(b[1].date)).slice(0,8);
 let d='<h2>Läuft als Nächstes ab ('+every.filter(e=>e[1].date).length+')</h2>'+(next.map(([id,i])=>{const n=Math.round((Date.parse(i.date)-Date.parse(today))/864e5);return`<div class="row"><div class="t" tabindex="0" role="button" data-item="${esc(id)}">${esc(i.name)}<br><small>${esc(place(i.spot))}</small></div><span class="${n<30?'w':''}">${esc(i.date.split('-').reverse().join('.'))}<br><small>${n<0?'abgelaufen':n===0?'heute':n===1?'morgen':'in '+n+' Tagen'}</small></span></div>`}).join('')||'<p>Noch keine Ablaufdaten erfasst.</p>');
@@ -80,36 +83,36 @@ d+=group('Verliehen',every.filter(e=>e[1].lent),'Gerade ist nichts verliehen.',i
 const rooms=Object.entries(data.rooms).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));
 const sum=l=>eur(l.reduce((a,e)=>a+worth(e[1]),0)),line=(n,v)=>`<div class="row"><span class="t">${n}</span><b>${v}</b></div>`;
 d+='<h2>Werte (gesamt '+sum(every)+')</h2>'+Object.entries(data.rooms).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de')).map(([rid,r])=>line(esc(r.name),sum(every.filter(e=>data.spots[e[1].spot]?.room===rid)))).join('')+line('Ohne Platz',sum(every.filter(e=>!data.spots[e[1].spot])))+line('Gesamt',sum(every));
-d+='<h2>Orte ('+rooms.length+')</h2>'+(rooms.map(([rid,r])=>{const x=every.filter(e=>data.spots[e[1].spot]?.room===rid).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));return box('o'+rid,esc(r.name)+' ('+x.length+')',x.map(e=>'<small>'+esc(data.spots[e[1].spot].name)+'</small>'+row(e)).join('')||'<p>Hier ist nichts abgelegt.</p>')}).join('')||'<p>Noch keine Orte angelegt.</p>');
+d+='<h2>Orte ('+rooms.length+')</h2>'+(rooms.length?allBtns:'')+(rooms.map(([rid,r])=>{const x=every.filter(e=>data.spots[e[1].spot]?.room===rid).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));const sb=spotBoxes(rid,[...x],'os',true);return box('o'+rid,esc(r.name)+' ('+x.length+')',sb?allBtns+sb:'<p>Noch keine Plätze angelegt.</p>')}).join('')||'<p>Noch keine Orte angelegt.</p>');
 d+='<h2>Plätze ('+Object.keys(data.spots).length+')</h2><div class="bar">'+(Object.keys(data.spots).sort((a,b)=>place(a).localeCompare(place(b),'de',{numeric:true})).map(k=>chip('spot',k,place(k),count('spot',k))).join('')||'<small>Noch keine Plätze angelegt.</small>')+'</div>';
 d+='<h2>Kategorien ('+cats.filter(Boolean).length+')</h2><div class="bar">'+(cats.map(c=>chip('cat',c,c||'Ohne Kategorie',count('cat',c))).join('')||'<small>Noch keine Gegenstände erfasst.</small>')+'</div>';
-if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));const out=x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>';d=sel.t==='spot'?d.replace('<h2>Kategorien (',()=>out+'<h2>Kategorien ('):d+out}
+if(sel){const x=every.filter(e=>inSel(e[1],sel.t,sel.v)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'));const out='<h3 class="pick">Inventar: '+esc(sel.t==='spot'?place(sel.v):sel.v||'Ohne Kategorie')+'</h3>'+(x.map(row).join('')||'<p>Hier ist nichts abgelegt.</p>');d=sel.t==='spot'?d.replace('<h2>Kategorien (',()=>out+'<h2>Kategorien ('):d+out}
 $('dash').innerHTML=ready?d.split('<h2>').slice(1).map(p=>{const[t,body]=p.split('</h2>');return box(t.replace(/ \(.*/,''),t,body)}).join(''):'';
 let h='';const all=!q&&!f;
 const spots=Object.entries(data.spots).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de',{numeric:true}));
 for(const[rid,r]of Object.entries(data.rooms).sort((a,b)=>a[1].name.localeCompare(b[1].name,'de'))){let part='';
-for(const[sid,s]of spots){if(s.room!==rid)continue;const x=items.filter(e=>e[1].spot===sid);if(x.length||all)part+=`<p><button class="tape" data-spot="${esc(sid)}">${esc(s.name)}</button></p>`+x.map(row).join('')}
-if(part||all)h+=box('r'+rid,esc(r.name),part+`<p><button data-room="${esc(rid)}">Ort ändern</button></p>`,!all)}
+part=spotBoxes(rid,items,'ls',all,!all);
+if(part||all)h+=box('r'+rid,esc(r.name),(part?allBtns:'')+part+`<p><button data-room="${esc(rid)}">Ort ändern</button></p>`,!all)}
 const loose=items.filter(e=>!data.spots[e[1].spot]);if(loose.length)h+=box('loose','Ohne Platz ('+loose.length+')',loose.map(row).join(''),!all);
 $('list').innerHTML=h||(!ready?'':all?'<p>Noch leer. Legt zuerst einen Ort an (z. B. Geräteschuppen), darin einen Platz (z. B. Regal 1), dann die Gegenstände.</p>':'<p>Nichts gefunden.</p>')}
 async function put(c,id,v){const next={...data,[c]:{...data[c]}};v?next[c][id]=v:delete next[c][id];localStorage.setItem(KEY,JSON.stringify(next));
 v?data[c][id]=v:delete data[c][id];render()}
 const fail=()=>$('status').textContent='Speichern fehlgeschlagen. Eventuell ist der Speicher voll.';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const field=(k,l,v,t='text')=>`<label>${l}<input id="f_${k}" type="${t}" value="${esc(v)}"></label>`;
+const field=(k,l,v,t='text')=>`<label>${l}<input id="f_${k}" ${t==='int'?'type="text" inputmode="numeric" pattern="[0-9]*"':t==='dec'?'type="text" inputmode="decimal"':`type="${t}"`} value="${esc(v)}"></label>`;
 const pick=(k,l,o,v)=>`<label>${l}<select id="f_${k}">${Object.entries(o).map(([i,n])=>`<option value="${esc(i)}"${i===v?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
 let lastSpot='';
 function open(type,id){if(!ready)return;const c=type+'s',o=id?data[c][id]:{};let h=field('name','Name',o.name||'');
 if(type==='spot'){if(!Object.keys(data.rooms).length)return open('room');h+=pick('room','Ort',Object.fromEntries(Object.entries(data.rooms).map(([i,r])=>[i,r.name])),o.room)}
 if(type==='item'){const sp={'':'Ohne Platz'};for(const i in data.spots)sp[i]=place(i);
-h+=`<div class="bar" id="sugN"></div><div class="bar" id="sug"></div>`+field('cat','Kategorie',o.cat||'')+'<div class="bar" id="sugC"></div>'+pick('spot','Platz',sp,id?o.spot:lastSpot)+'<details><summary>Neuen Platz anlegen</summary><label>Ort (Raum, Schuppen …)<input id="n_rname"></label><div class="bar">'+Object.values(data.rooms).map(r=>`<button data-room-name="${esc(r.name)}">${esc(r.name)}</button>`).join('')+'</div><label>Platz (Regal, Karton …)<input id="n_spot"></label><button id="n_add">Platz anlegen</button></details>'+field('qty','Anzahl',o.qty??1,'number')+field('value','Wert je Stück in €',o.value??'','number')+'<label>Foto<input type="file" accept="image/*" id="ph"></label><div class="bar"><img id="prev" alt="Foto des Gegenstands" style="max-width:100%;max-height:16rem"><button id="phdel">Foto entfernen</button></div>'+field('min','Nachkaufen ab (Anzahl, optional)',o.min??'','number')+field('note','Genauere Beschreibung wie Maße, Seriennummer etc.',o.note||'')+field('lent','Verliehen an',o.lent||'')+field('date','Ablaufdatum (antippen für Kalender)',o.date||'','date')}
+h+=`<div class="bar" id="sugN"></div>`+field('cat','Kategorie',o.cat||'')+'<div class="bar" id="sugC"></div>'+pick('spot','Platz',sp,id?o.spot:lastSpot)+'<details><summary>Neuen Platz anlegen</summary><label>Ort (Raum, Schuppen …)<input id="n_rname"></label><div class="bar">'+(Object.keys(data.rooms).length?'<small>Vorhandene Orte:</small>':'')+Object.values(data.rooms).map(r=>`<button data-room-name="${esc(r.name)}">${esc(r.name)}</button>`).join('')+'</div><label>Platz (Regal, Karton …)<input id="n_spot"></label><button id="n_add">Platz anlegen</button></details>'+field('qty','Anzahl',o.qty??1,'int')+field('value','Wert je Stück in €',String(o.value??'').replace('.',','),'dec')+'<label>Foto<input type="file" accept="image/*" id="ph"></label><div class="bar"><img id="prev" alt="Foto des Gegenstands" style="max-width:100%;max-height:16rem"><button id="phdel">Foto entfernen</button></div>'+field('min','Nachkaufen ab (Anzahl, optional)',o.min??'','int')+field('note','Genauere Beschreibung wie Maße, Seriennummer etc.',o.note||'')+field('lent','Verliehen an',o.lent||'')+field('date','Ablaufdatum (antippen für Kalender)',o.date||'','date')}
 $('dt').textContent=(id?'Ändern: ':'Neu: ')+{room:'Ort',spot:'Platz',item:'Gegenstand'}[type];$('df').innerHTML=h;$('err').textContent='';$('del').hidden=!id;$('del').textContent='Löschen';
 if(type==='item'){const uniq=k=>[...new Set(Object.values(data.items).map(i=>i[k]).filter(Boolean))];
 const match=(list,t)=>{t=t.toLowerCase().trim();return t?list.filter(x=>x.toLowerCase().startsWith(t)&&x.toLowerCase()!==t).slice(0,5):[]};
-const chips=(el,list,fn)=>$(el).replaceChildren(...list.map(x=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>fn(x);return b}));
+const chips=(el,list,fn)=>$(el).replaceChildren(...(list.length?['Vorschläge:']:[]),...list.map(x=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>fn(x);return b}));
 $('f_name').oninput=()=>{const n=$('f_name').value;
-chips('sugN',match(uniq('name'),n),x=>{$('f_name').value=x;const c=Object.values(data.items).find(i=>i.name===x)?.cat;if(c)$('f_cat').value=c;$('sugN').replaceChildren();$('sug').replaceChildren()});
-chips('sug',suggest(n),x=>$('f_cat').value=x)};
+chips('sugN',match(uniq('name'),n),x=>{$('f_name').value=x;const c=Object.values(data.items).find(i=>i.name===x)?.cat;if(c)$('f_cat').value=c;$('sugN').replaceChildren();$('sugC').replaceChildren()});
+chips('sugC',suggest(n),x=>$('f_cat').value=x)};
 $('f_cat').oninput=()=>chips('sugC',match([...new Set([...uniq('cat'),...Object.keys(CATS)])],$('f_cat').value),x=>{$('f_cat').value=x;$('sugC').replaceChildren()})}
 if(type==='item')$('f_date').onclick=e=>{try{e.target.showPicker()}catch(x){}};
 if(type==='item'){$('df').querySelectorAll('[data-room-name]').forEach(x=>x.onclick=()=>$('n_rname').value=x.dataset.roomName);
@@ -122,7 +125,8 @@ $('ph').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('ok').disabl
 $('phdel').onclick=()=>{pic='';$('ph').value='';show()}}
 $('ok').disabled=false;
 $('ok').onclick=async()=>{const v={};$('df').querySelectorAll('[id^=f_]').forEach(e=>v[e.id.slice(2)]=e.value.trim());if(!v.name){$('err').textContent='Bitte einen Namen eingeben.';return}
-if(type==='item')lastSpot=v.spot;$('ok').disabled=true;const nid=id||uid();try{await put(c,nid,v);id=nid;if(type==='item')try{await setPhoto(nid,pic)}catch(x){$('err').textContent='Gegenstand gespeichert, Foto nicht (Speicher voll?).';$('ok').disabled=false;return}$('dlg').close()}catch(e){$('err').textContent='Speichern fehlgeschlagen.'}$('ok').disabled=false};
+if(type==='item'){if(v.value.includes(','))v.value=v.value.replace(/\./g,'').replace(',','.');
+if(['qty','min','value'].some(k=>v[k]&&!(+v[k]>=0))){$('err').textContent='Bitte bei Anzahl und Wert nur Zahlen eingeben.';return}lastSpot=v.spot}$('ok').disabled=true;const nid=id||uid();try{await put(c,nid,v);id=nid;if(type==='item')try{await setPhoto(nid,pic)}catch(x){$('err').textContent='Gegenstand gespeichert, Foto nicht (Speicher voll?).';$('ok').disabled=false;return}$('dlg').close()}catch(e){$('err').textContent='Speichern fehlgeschlagen.'}$('ok').disabled=false};
 $('del').onclick=async()=>{const used=type==='room'?Object.values(data.spots).some(s=>s.room===id):type==='spot'&&Object.values(data.items).some(i=>i.spot===id);
 if(used){$('err').textContent='Noch nicht leer. Bitte zuerst den Inhalt verschieben oder löschen.';return}
 if($('del').textContent==='Löschen'){$('del').textContent='Wirklich löschen';return}try{await put(c,id,null);if(type==='item')await setPhoto(id,'').catch(()=>{});$('dlg').close()}catch(e){$('err').textContent='Löschen fehlgeschlagen.'}};
@@ -130,7 +134,8 @@ $('dlg').showModal()}
 $('no').onclick=()=>$('dlg').close();
 for(const t of['Item','Room','Spot'])$('new'+t).onclick=()=>open(t.toLowerCase());
 $('q').oninput=$('filter').onchange=render;
-$('list').onclick=$('dash').onclick=async e=>{const sm=e.target.closest('summary');if(sm){const p=sm.parentElement;p.open?opened.delete(p.dataset.k):opened.add(p.dataset.k);return}
+$('list').onclick=$('dash').onclick=async e=>{const al=e.target.closest('[data-all]');if(al){const on=al.dataset.all==='1';(al.closest('details')||document).querySelectorAll('details.sec').forEach(x=>{x.open=on;on?opened.add(x.dataset.k):opened.delete(x.dataset.k)});return}
+const sm=e.target.closest('summary');if(sm){const p=sm.parentElement;p.open?opened.delete(p.dataset.k):opened.add(p.dataset.k);return}
 const c=e.target.closest('[data-sel]');if(c){const{sel:t,v}=c.dataset;sel=sel?.t===t&&sel.v===v?null:{t,v};render();return}
 const d=e.target.closest('[data-step],[data-item],[data-spot],[data-room]');if(!d)return;const s=d.dataset;
 if(s.step){const i=data.items[s.id];try{await put('items',s.id,{...i,qty:String(Math.max(0,+i.qty+ +s.step))})}catch(x){fail()}}else open(s.item?'item':s.spot?'spot':'room',s.item||s.spot||s.room)};
